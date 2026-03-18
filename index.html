@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Misioneros y Canibales</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Pantalla de nombre (obligatorio) -->
+  <div class="name-screen" id="name-screen">
+    <div class="name-card">
+      <div class="name-emoji">🎮</div>
+      <h1>Misioneros y Canibales</h1>
+      <p class="name-subtitle">Ingresa tu nombre para jugar</p>
+      <input type="text" id="player-name-input" class="name-input" placeholder="Tu nombre..." maxlength="20" autocomplete="off">
+      <p class="name-error" id="name-error">El nombre es obligatorio</p>
+      <button class="name-btn" id="name-btn" onclick="startGame()">Comenzar</button>
+    </div>
+  </div>
+
+  <!-- Juego (oculto hasta que ingrese nombre) -->
+  <div class="game-wrapper hidden" id="game-wrapper">
+
+    <!-- Header con nombre del jugador -->
+    <header>
+      <h1>Misioneros y Canibales</h1>
+      <p class="subtitle">Jugador: <span class="player-name" id="player-name-display"></span></p>
+    </header>
+
+    <!-- Reglas -->
+    <div class="rules-card">
+      <div class="rules-header" onclick="toggleRules()">
+        <span>📋</span>
+        <span>Reglas del juego</span>
+        <span class="rules-toggle" id="rules-toggle">▼</span>
+      </div>
+      <div class="rules-body" id="rules-body">
+        <ul>
+          <li><strong>Objetivo:</strong> Lleva a los 3 🙏 misioneros y 3 👹 canibales al otro lado del rio.</li>
+          <li>El bote puede llevar <strong>1 o 2</strong> personas por viaje.</li>
+          <li>El bote <strong>no puede cruzar vacio</strong>.</li>
+          <li>Si en alguna orilla los <span class="text-danger">👹 canibales</span> superan a los <span class="text-primary">🙏 misioneros</span>, pierdes.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Info bar -->
+    <div class="info-bar">
+      <div class="info-item">
+        <span class="info-label">Movimientos</span>
+        <span class="info-value" id="moves">0</span>
+      </div>
+      <div class="info-item">
+        <span class="info-label">Bote en</span>
+        <span class="info-value" id="boat-side">Izquierda</span>
+      </div>
+    </div>
+
+    <!-- Mensaje de estado -->
+    <div id="status" class="status">Selecciona quien cruza el rio.</div>
+
+    <!-- Zona principal del juego -->
+    <div class="game-area">
+      <div class="shore left-shore">
+        <div class="shore-label">Orilla Izquierda</div>
+        <div class="people" id="left-people"></div>
+        <div class="shore-ground"></div>
+      </div>
+
+      <div class="river">
+        <div class="wave wave1"></div>
+        <div class="wave wave2"></div>
+        <div class="wave wave3"></div>
+        <div class="boat-track">
+          <div class="boat" id="boat">
+            <div class="boat-body">
+              <div class="boat-passengers" id="boat-passengers"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="shore right-shore">
+        <div class="shore-label">Orilla Derecha</div>
+        <div class="people" id="right-people"></div>
+        <div class="shore-ground"></div>
+      </div>
+    </div>
+
+    <!-- Leyenda -->
+    <div class="legend">
+      <div class="legend-item"><span class="legend-emoji">🙏</span> Misionero</div>
+      <div class="legend-item"><span class="legend-emoji">👹</span> Canibal</div>
+    </div>
+
+    <!-- Controles -->
+    <div class="controls">
+      <div class="controls-label">Quien cruza?</div>
+      <div class="buttons">
+        <button onclick="move(1, 0)" id="btn-1m" class="btn btn-missionary">
+          <span class="btn-icon">🙏</span>
+          <span class="btn-text">1 Misionero</span>
+        </button>
+        <button onclick="move(2, 0)" id="btn-2m" class="btn btn-missionary">
+          <span class="btn-icon">🙏🙏</span>
+          <span class="btn-text">2 Misioneros</span>
+        </button>
+        <button onclick="move(0, 1)" id="btn-1c" class="btn btn-cannibal">
+          <span class="btn-icon">👹</span>
+          <span class="btn-text">1 Canibal</span>
+        </button>
+        <button onclick="move(0, 2)" id="btn-2c" class="btn btn-cannibal">
+          <span class="btn-icon">👹👹</span>
+          <span class="btn-text">2 Canibales</span>
+        </button>
+        <button onclick="move(1, 1)" id="btn-1m1c" class="btn btn-mixed">
+          <span class="btn-icon">🙏👹</span>
+          <span class="btn-text">1 + 1</span>
+        </button>
+      </div>
+      <button class="restart-btn" onclick="initGame()">🔄 Reiniciar</button>
+    </div>
+
+    <!-- Ranking -->
+    <div class="ranking-card">
+      <div class="ranking-header">
+        <span>🏆 Ranking</span>
+        <button class="admin-toggle-btn" onclick="toggleAdminPanel()">🔒</button>
+      </div>
+      <div class="ranking-body" id="ranking-body">
+        <p class="ranking-empty" id="ranking-empty">Aun no hay records. Se el primero en ganar!</p>
+        <table class="ranking-table hidden" id="ranking-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Jugador</th>
+              <th>Movimientos</th>
+            </tr>
+          </thead>
+          <tbody id="ranking-tbody"></tbody>
+        </table>
+      </div>
+      <!-- Panel admin -->
+      <div class="admin-panel hidden" id="admin-panel">
+        <div class="admin-login" id="admin-login">
+          <div class="admin-title">🔐 Acceso Admin</div>
+          <input type="text" id="admin-user" class="admin-input" placeholder="Usuario" autocomplete="off">
+          <input type="password" id="admin-pass" class="admin-input" placeholder="Contraseña" autocomplete="off">
+          <p class="admin-error hidden" id="admin-error">Credenciales incorrectas</p>
+          <button class="admin-btn" onclick="adminLogin()">Ingresar</button>
+        </div>
+        <div class="admin-actions hidden" id="admin-actions">
+          <div class="admin-title">🛡️ Panel Admin</div>
+          <button class="admin-btn admin-btn-danger" onclick="adminClearRanking()">🗑️ Borrar todo el ranking</button>
+          <button class="admin-btn admin-btn-secondary" onclick="adminLogout()">Cerrar sesion</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
