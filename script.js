@@ -1,9 +1,4 @@
-// ==================== FIREBASE ====================
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {
-  getFirestore, collection, getDocs, addDoc, deleteDoc, doc, query, orderBy, limit
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
+// ==================== FIREBASE (compat) ====================
 const firebaseConfig = {
   apiKey: "AIzaSyDOuyzak0S7i19CXUbyWMdObS7jViCZrws",
   authDomain: "misioneros-y-canibales.firebaseapp.com",
@@ -13,8 +8,8 @@ const firebaseConfig = {
   appId: "1:73500207421:web:d168894d14d8e369b67d54"
 };
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
 const RANKING_COL = "ranking";
 
 // ==================== ESTADO ====================
@@ -120,7 +115,6 @@ const buttons = {
   '1m1c': document.getElementById('btn-1m1c')
 };
 
-// Enter para iniciar
 nameInput.addEventListener('keydown', function(e) {
   if (e.key === 'Enter') startGame();
 });
@@ -144,15 +138,11 @@ function startGame() {
   renderRanking();
 }
 
-// Exponer startGame globalmente
-window.startGame = startGame;
-
 // ==================== REGLAS ====================
 function toggleRules() {
   document.getElementById('rules-body').classList.toggle('collapsed');
   document.getElementById('rules-toggle').classList.toggle('collapsed');
 }
-window.toggleRules = toggleRules;
 
 // ==================== JUEGO ====================
 function initGame() {
@@ -167,7 +157,6 @@ function initGame() {
   SFX.restart();
   render();
 }
-window.initGame = initGame;
 
 function setStatus(msg, cls) {
   statusEl.textContent = msg;
@@ -242,7 +231,6 @@ function move(m, c) {
   setStatus('Bote en orilla ' + side + '. Elige quien cruza.', '');
   render();
 }
-window.move = move;
 
 // ==================== RENDER ====================
 function render() {
@@ -285,64 +273,63 @@ function updateButtons() {
   });
 }
 
-// ==================== RANKING (Firestore) ====================
+// ==================== RANKING (Firestore compat) ====================
 async function saveToRanking(name, moves) {
   try {
-    await addDoc(collection(db, RANKING_COL), {
+    await db.collection(RANKING_COL).add({
       name: name,
       moves: moves,
       timestamp: Date.now()
     });
-    await renderRanking();
+    console.log("✅ Ranking guardado en Firestore");
+    renderRanking();
   } catch (e) {
-    console.error("Error guardando ranking:", e);
-  }
-}
-
-async function getRanking() {
-  try {
-    const q = query(collection(db, RANKING_COL), orderBy("moves", "asc"), limit(10));
-    const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  } catch (e) {
-    console.error("Error leyendo ranking:", e);
-    return [];
+    console.error("❌ Error guardando ranking:", e);
   }
 }
 
 async function renderRanking() {
-  rankingTbody.innerHTML = '<tr><td colspan="3" style="text-align:center;opacity:.6;">Cargando...</td></tr>';
-  rankingTable.classList.remove('hidden');
-  rankingEmpty.classList.add('hidden');
+  try {
+    rankingTbody.innerHTML = '<tr><td colspan="3" style="text-align:center;opacity:.6;padding:8px;">Cargando...</td></tr>';
+    rankingTable.classList.remove('hidden');
+    rankingEmpty.classList.add('hidden');
 
-  const ranking = await getRanking();
+    const snap = await db.collection(RANKING_COL)
+      .orderBy("moves", "asc")
+      .limit(10)
+      .get();
 
-  if (ranking.length === 0) {
-    rankingEmpty.classList.remove('hidden');
-    rankingTable.classList.add('hidden');
-    return;
+    if (snap.empty) {
+      rankingEmpty.classList.remove('hidden');
+      rankingTable.classList.add('hidden');
+      return;
+    }
+
+    rankingEmpty.classList.add('hidden');
+    rankingTable.classList.remove('hidden');
+
+    const medals = ['🥇', '🥈', '🥉'];
+    let html = '';
+    snap.docs.forEach(function(docSnap, i) {
+      const entry = docSnap.data();
+      const pos = i < 3
+        ? '<span class="rank-medal">' + medals[i] + '</span>'
+        : '<span class="rank-number">' + (i + 1) + '</span>';
+      const deleteBtn = adminLoggedIn
+        ? '<td><button class="rank-delete-btn" onclick="adminDeleteEntry(\'' + docSnap.id + '\')">✕</button></td>'
+        : '';
+      html += '<tr>'
+        + '<td>' + pos + '</td>'
+        + '<td class="rank-name">' + escapeHtml(entry.name) + '</td>'
+        + '<td class="rank-moves">' + entry.moves + '</td>'
+        + deleteBtn
+        + '</tr>';
+    });
+    rankingTbody.innerHTML = html;
+  } catch (e) {
+    console.error("❌ Error leyendo ranking:", e);
+    rankingTbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:red;padding:8px;">Error al cargar</td></tr>';
   }
-
-  rankingEmpty.classList.add('hidden');
-  rankingTable.classList.remove('hidden');
-
-  const medals = ['🥇', '🥈', '🥉'];
-  let html = '';
-  ranking.forEach(function(entry, i) {
-    const pos = i < 3
-      ? '<span class="rank-medal">' + medals[i] + '</span>'
-      : '<span class="rank-number">' + (i + 1) + '</span>';
-    const deleteBtn = adminLoggedIn
-      ? '<td><button class="rank-delete-btn" onclick="adminDeleteEntry(\'' + entry.id + '\')">✕</button></td>'
-      : '';
-    html += '<tr>'
-      + '<td>' + pos + '</td>'
-      + '<td class="rank-name">' + escapeHtml(entry.name) + '</td>'
-      + '<td class="rank-moves">' + entry.moves + '</td>'
-      + deleteBtn
-      + '</tr>';
-  });
-  rankingTbody.innerHTML = html;
 }
 
 function escapeHtml(text) {
@@ -384,7 +371,6 @@ function toggleAdminPanel() {
     adminPassInput.value = '';
   }
 }
-window.toggleAdminPanel = toggleAdminPanel;
 
 async function adminLogin() {
   const user = adminUserInput.value.trim();
@@ -402,33 +388,31 @@ async function adminLogin() {
     adminErrorEl.classList.remove('hidden');
   }
 }
-window.adminLogin = adminLogin;
 
 async function adminClearRanking() {
   if (!adminLoggedIn) return;
   try {
-    const snap = await getDocs(collection(db, RANKING_COL));
-    const deletions = snap.docs.map(d => deleteDoc(doc(db, RANKING_COL, d.id)));
-    await Promise.all(deletions);
+    const snap = await db.collection(RANKING_COL).get();
+    const batch = db.batch();
+    snap.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
     SFX.restart();
     renderRanking();
   } catch (e) {
-    console.error("Error borrando ranking:", e);
+    console.error("❌ Error borrando ranking:", e);
   }
 }
-window.adminClearRanking = adminClearRanking;
 
 async function adminDeleteEntry(docId) {
   if (!adminLoggedIn) return;
   try {
-    await deleteDoc(doc(db, RANKING_COL, docId));
+    await db.collection(RANKING_COL).doc(docId).delete();
     SFX.restart();
     renderRanking();
   } catch (e) {
-    console.error("Error borrando entrada:", e);
+    console.error("❌ Error borrando entrada:", e);
   }
 }
-window.adminDeleteEntry = adminDeleteEntry;
 
 function adminLogout() {
   adminLoggedIn = false;
@@ -438,7 +422,6 @@ function adminLogout() {
   adminUserInput.value = '';
   adminPassInput.value = '';
 }
-window.adminLogout = adminLogout;
 
 adminPassInput.addEventListener('keydown', function(e) {
   if (e.key === 'Enter') adminLogin();
