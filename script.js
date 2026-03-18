@@ -1,3 +1,22 @@
+// ==================== FIREBASE ====================
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore, collection, getDocs, addDoc, deleteDoc, doc, query, orderBy, limit
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDOuyzak0S7i19CXUbyWMdObS7jViCZrws",
+  authDomain: "misioneros-y-canibales.firebaseapp.com",
+  projectId: "misioneros-y-canibales",
+  storageBucket: "misioneros-y-canibales.firebasestorage.app",
+  messagingSenderId: "73500207421",
+  appId: "1:73500207421:web:d168894d14d8e369b67d54"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const RANKING_COL = "ranking";
+
 // ==================== ESTADO ====================
 let state = {
   leftM: 3,
@@ -10,7 +29,6 @@ let state = {
 };
 
 let playerName = '';
-const RANKING_KEY = 'mc_ranking';
 
 // ==================== SONIDOS (Web Audio API) ====================
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -126,11 +144,15 @@ function startGame() {
   renderRanking();
 }
 
+// Exponer startGame globalmente
+window.startGame = startGame;
+
 // ==================== REGLAS ====================
 function toggleRules() {
   document.getElementById('rules-body').classList.toggle('collapsed');
   document.getElementById('rules-toggle').classList.toggle('collapsed');
 }
+window.toggleRules = toggleRules;
 
 // ==================== JUEGO ====================
 function initGame() {
@@ -145,6 +167,7 @@ function initGame() {
   SFX.restart();
   render();
 }
+window.initGame = initGame;
 
 function setStatus(msg, cls) {
   statusEl.textContent = msg;
@@ -182,7 +205,7 @@ function move(m, c) {
 
   if (!isValid(nLM, nLC, nRM, nRC)) {
     SFX.error();
-    setStatus('Movimiento invalido! Los canibales superian a los misioneros.', 'error');
+    setStatus('Movimiento invalido! Los canibales superan a los misioneros.', 'error');
     setTimeout(() => {
       if (!state.gameOver) {
         const side = state.boatSide === 'left' ? 'izquierda' : 'derecha';
@@ -203,7 +226,6 @@ function move(m, c) {
     SFX.win();
     setStatus('Victoria! ' + playerName + ' cruzo a todos en ' + state.moves + ' movimientos!', 'win');
     saveToRanking(playerName, state.moves);
-    renderRanking();
     render();
     return;
   }
@@ -220,6 +242,7 @@ function move(m, c) {
   setStatus('Bote en orilla ' + side + '. Elige quien cruza.', '');
   render();
 }
+window.move = move;
 
 // ==================== RENDER ====================
 function render() {
@@ -262,30 +285,44 @@ function updateButtons() {
   });
 }
 
-// ==================== RANKING (localStorage) ====================
-function getRanking() {
+// ==================== RANKING (Firestore) ====================
+async function saveToRanking(name, moves) {
   try {
-    return JSON.parse(localStorage.getItem(RANKING_KEY)) || [];
-  } catch {
+    await addDoc(collection(db, RANKING_COL), {
+      name: name,
+      moves: moves,
+      timestamp: Date.now()
+    });
+    await renderRanking();
+  } catch (e) {
+    console.error("Error guardando ranking:", e);
+  }
+}
+
+async function getRanking() {
+  try {
+    const q = query(collection(db, RANKING_COL), orderBy("moves", "asc"), limit(10));
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) {
+    console.error("Error leyendo ranking:", e);
     return [];
   }
 }
 
-function saveToRanking(name, moves) {
-  const ranking = getRanking();
-  ranking.push({ name: name, moves: moves });
-  ranking.sort((a, b) => a.moves - b.moves);
-  // Guardar top 10
-  localStorage.setItem(RANKING_KEY, JSON.stringify(ranking.slice(0, 10)));
-}
+async function renderRanking() {
+  rankingTbody.innerHTML = '<tr><td colspan="3" style="text-align:center;opacity:.6;">Cargando...</td></tr>';
+  rankingTable.classList.remove('hidden');
+  rankingEmpty.classList.add('hidden');
 
-function renderRanking() {
-  const ranking = getRanking();
+  const ranking = await getRanking();
+
   if (ranking.length === 0) {
     rankingEmpty.classList.remove('hidden');
     rankingTable.classList.add('hidden');
     return;
   }
+
   rankingEmpty.classList.add('hidden');
   rankingTable.classList.remove('hidden');
 
@@ -296,7 +333,7 @@ function renderRanking() {
       ? '<span class="rank-medal">' + medals[i] + '</span>'
       : '<span class="rank-number">' + (i + 1) + '</span>';
     const deleteBtn = adminLoggedIn
-      ? '<td><button class="rank-delete-btn" onclick="adminDeleteEntry(' + i + ')">✕</button></td>'
+      ? '<td><button class="rank-delete-btn" onclick="adminDeleteEntry(\'' + entry.id + '\')">✕</button></td>'
       : '';
     html += '<tr>'
       + '<td>' + pos + '</td>'
@@ -318,7 +355,6 @@ function escapeHtml(text) {
 renderRanking();
 
 // ==================== ADMIN ====================
-// Credenciales hasheadas con SHA-256 para no estar en texto plano
 async function hashStr(str) {
   const buf = await crypto.subtle.digest('SHA-256',
     new TextEncoder().encode(str));
@@ -348,6 +384,7 @@ function toggleAdminPanel() {
     adminPassInput.value = '';
   }
 }
+window.toggleAdminPanel = toggleAdminPanel;
 
 async function adminLogin() {
   const user = adminUserInput.value.trim();
@@ -365,22 +402,33 @@ async function adminLogin() {
     adminErrorEl.classList.remove('hidden');
   }
 }
+window.adminLogin = adminLogin;
 
-function adminClearRanking() {
+async function adminClearRanking() {
   if (!adminLoggedIn) return;
-  localStorage.removeItem(RANKING_KEY);
-  renderRanking();
-  SFX.restart();
+  try {
+    const snap = await getDocs(collection(db, RANKING_COL));
+    const deletions = snap.docs.map(d => deleteDoc(doc(db, RANKING_COL, d.id)));
+    await Promise.all(deletions);
+    SFX.restart();
+    renderRanking();
+  } catch (e) {
+    console.error("Error borrando ranking:", e);
+  }
 }
+window.adminClearRanking = adminClearRanking;
 
-function adminDeleteEntry(index) {
+async function adminDeleteEntry(docId) {
   if (!adminLoggedIn) return;
-  const ranking = getRanking();
-  ranking.splice(index, 1);
-  localStorage.setItem(RANKING_KEY, JSON.stringify(ranking));
-  renderRanking();
-  SFX.restart();
+  try {
+    await deleteDoc(doc(db, RANKING_COL, docId));
+    SFX.restart();
+    renderRanking();
+  } catch (e) {
+    console.error("Error borrando entrada:", e);
+  }
 }
+window.adminDeleteEntry = adminDeleteEntry;
 
 function adminLogout() {
   adminLoggedIn = false;
@@ -390,6 +438,7 @@ function adminLogout() {
   adminUserInput.value = '';
   adminPassInput.value = '';
 }
+window.adminLogout = adminLogout;
 
 adminPassInput.addEventListener('keydown', function(e) {
   if (e.key === 'Enter') adminLogin();
